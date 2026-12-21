@@ -50,8 +50,22 @@ def test_a_worse_retraining_keeps_the_champion(splits: Splits, tracking: str) ->
     outcome = train.run(noisy, tracking, SHA, log=lambda _: None)
 
     assert (outcome.version, outcome.promoted) == ("2", False)
-    assert train.export(tracking, splits, Path("bundle")).joinpath("metadata.json").is_file()
+    assert train.export(tracking, Path("bundle")).joinpath("metadata.json").is_file()
     assert bundle.load(Path("bundle")).metadata.version == "1"
+
+
+def test_an_export_describes_the_training_of_the_champion(
+    splits: Splits, tracking: str, tmp_path: Path
+) -> None:
+    outcome = train.run(splits, tracking, SHA, log=lambda _: None)
+
+    metadata = bundle.load(train.export(tracking, tmp_path / "bundle")).metadata
+
+    counts = metadata.test_counts
+    flagged = counts["true_positive"] + counts["false_positive"]
+    assert sum(counts.values()) == len(splits.test)
+    assert counts["true_positive"] / flagged == pytest.approx(outcome.test.precision, abs=1e-4)
+    assert metadata.reference == bundle.reference_of(splits.train)
 
 
 def test_the_champion_is_compared_on_the_new_validation_split(
@@ -91,7 +105,7 @@ def test_export_records_the_scikit_learn_that_fitted_the_model(
     info.flavors["sklearn"]["sklearn_version"] = "1.0.0"
     monkeypatch.setattr(mlflow.models, "get_model_info", lambda _: info)
 
-    train.export(tracking, splits, Path("bundle"))
+    train.export(tracking, Path("bundle"))
 
     recorded = json.loads(Path("bundle/metadata.json").read_text(encoding="utf-8"))["libraries"]
     assert recorded == bundle.installed_libraries() | {"scikit-learn": "1.0.0"}

@@ -1,6 +1,7 @@
 import hashlib
 from collections.abc import Callable
 from pathlib import Path
+from typing import Literal
 
 import pandas as pd
 import pytest
@@ -8,6 +9,7 @@ import pytest
 from mlops_template import data, domain
 from mlops_template.data import INPUTS, NUMERIC, DatasetError, load, prepare, split
 from mlops_template.domain import TARGET
+from mlops_template.schema import BaseRecord
 from tests.conftest import records
 
 FIRST = NUMERIC[0]
@@ -90,3 +92,23 @@ def test_load_rejects_a_missing_or_blank_file(tmp_path: Path, content: str | Non
 
     with pytest.raises(DatasetError, match="cannot read"):
         load(csv)
+
+
+def test_only_an_empty_cell_is_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class Region(BaseRecord):
+        region: Literal["NA", "None", "1"]
+
+    monkeypatch.setattr(data, "Record", Region)
+    monkeypatch.setattr(data, "INPUTS", ("region",))
+    monkeypatch.setattr(data, "CATEGORIES", {"region": ("NA", "None", "1")})
+    csv = tmp_path / "records.csv"
+    csv.write_text("region\nNA\nNone\n1\n", encoding="utf-8")
+
+    assert load(csv, labelled=False)["region"].tolist() == ["NA", "None", "1"]
+
+
+def test_split_needs_both_classes_in_every_part() -> None:
+    frame = records(100).assign(**{TARGET: [1] * 3 + [0] * 97})
+
+    with pytest.raises(DatasetError, match="too few records of one class"):
+        split(frame)

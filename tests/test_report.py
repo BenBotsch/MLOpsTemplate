@@ -14,6 +14,8 @@ from mlops_template.data import CATEGORIES, INPUTS
 from mlops_template.domain import DRIFT_INPUT, SEGMENT, TARGET
 from tests.conftest import records
 
+needs_segment = pytest.mark.skipif(SEGMENT is None, reason="the domain has no segment")
+
 
 @pytest.fixture(scope="module")
 def evaluation(served: bundle.Bundle) -> report.Evaluation:
@@ -30,10 +32,11 @@ def test_confusion_and_intervals_describe_the_test_split(evaluation: report.Eval
         assert 0 <= interval.low <= interval.value <= interval.high <= 1
 
 
+@needs_segment
 def test_segments_count_only_positives() -> None:
-    assert SEGMENT is not None
-    first, second, *rest = CATEGORIES[SEGMENT]
-    test = pd.DataFrame({TARGET: [1, 1, 1, 0], SEGMENT: [first, first, second, second]})
+    segment = str(SEGMENT)
+    first, second, *rest = CATEGORIES[segment]
+    test = pd.DataFrame({TARGET: [1, 1, 1, 0], segment: [first, first, second, second]})
     flagged = np.array([True, False, True, True])
 
     rows = {s.segment: (s.detected, s.total) for s in report.segment_recall(test, flagged)}
@@ -41,6 +44,7 @@ def test_segments_count_only_positives() -> None:
     assert rows == {first: (1, 2), second: (1, 1), **dict.fromkeys(rest, (0, 0))}
 
 
+@needs_segment
 def test_segments_add_up_to_the_confusion_matrix(evaluation: report.Evaluation) -> None:
     assert sum(s.total for s in evaluation.segments) == evaluation.test_positives
     assert sum(s.detected for s in evaluation.segments) == evaluation.confusion["true_positive"]
@@ -90,7 +94,7 @@ def test_written_summary_and_tables(evaluation: report.Evaluation, tmp_path: Pat
     assert set(data["candidates"]) == set(c.name for c in evaluation.candidates)
     text = tables.read_text(encoding="utf-8")
     assert "| PR-AUC |" in text
-    assert f"| `{SEGMENT}` | Detected | Recall |" in text
+    assert (f"| `{SEGMENT}` | Detected | Recall |" in text) == (SEGMENT is not None)
     assert text.endswith("PICTURES")
     assert "| 1 | 1.5 ms | 2.0 ms |" in text
 
@@ -112,8 +116,9 @@ def test_figures_are_written_in_both_themes_and_shown_in_the_report(
     written = figures.render(evaluation, tmp_path / "figures")
     markup = figures.markup(evaluation)
 
+    expected = [n for n in figures.FIGURES if n != "segments" or SEGMENT is not None]
     names = {p.name for p in written}
-    assert names == {f"{n}{suffix}.svg" for n in figures.FIGURES for suffix in ("", "-dark")}
+    assert names == {f"{n}{suffix}.svg" for n in expected for suffix in ("", "-dark")}
     shown = re.findall(r'(?:src|srcset)="([^"]+)"', markup)
     assert {(tmp_path / path).resolve() for path in shown} == {p.resolve() for p in written}
     assert all(re.findall(r'alt="([^"]*)"', markup))

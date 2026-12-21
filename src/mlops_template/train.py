@@ -34,6 +34,7 @@ from mlops_template.model import (
 
 MODEL_NAME = domain.NAME
 ALIAS = "champion"
+DETAILS_FILE = "details.json"
 # Named here, because MLflow otherwise loads every model in a new process to find them.
 REQUIREMENTS = ("numpy", "pandas", "scikit-learn", "skops")
 
@@ -112,6 +113,13 @@ def run(
     test = score(splits.test[TARGET], probability, best.val.threshold)
     with mlflow.start_run(run_id=best.run_id):
         mlflow.log_metrics({f"test_{k}": v for k, v in test.to_dict().items()})
+        # Kept with the run, so that an export after the data has changed cannot mix two datasets.
+        flagged = probability >= best.val.threshold
+        details = {
+            "test_counts": confusion(splits.test[TARGET].to_numpy() == 1, flagged),
+            "reference": bundle.reference_of(splits.train),
+        }
+        mlflow.log_dict(details, DETAILS_FILE)
 
     client = MlflowClient()
     version = mlflow.register_model(best.model_uri, MODEL_NAME).version
@@ -136,10 +144,10 @@ def _champion_pr_auc(client: MlflowClient, val: pd.DataFrame) -> float | None:
     return score(val[TARGET], _probability(model, val), 0.5).pr_auc
 
 
-def export(tracking_uri: str, splits: Splits, directory: Path) -> Path:
+def export(tracking_uri: str, directory: Path) -> Path:
     """Write the current champion as a serving bundle.
 
-    The drift reference comes from the training split, the test counts from the test split.
+    The test counts and the drift reference are those of its own training.
 
     Raises:
         MlflowException: If no model has the champion alias.
@@ -152,7 +160,7 @@ def export(tracking_uri: str, splits: Splits, directory: Path) -> Path:
     uri = f"models:/{MODEL_NAME}@{ALIAS}"
     model = mlflow.sklearn.load_model(uri)
     threshold = float(version.tags["threshold"])
-    flagged = _probability(model, splits.test) >= threshold
+    details = mlflow.artifacts.load_dict(f"runs:/{run_id}/{DETAILS_FILE}")
     # The version the model was fitted with, which an export after an update must not hide.
     fitted_with = mlflow.models.get_model_info(uri).flavors["sklearn"]["sklearn_version"]
     metadata = bundle.Metadata(
@@ -163,8 +171,8 @@ def export(tracking_uri: str, splits: Splits, directory: Path) -> Path:
         test_metrics={
             k.removeprefix("test_"): v for k, v in metrics.items() if k.startswith("test_")
         },
-        test_counts=confusion(splits.test[TARGET].to_numpy() == 1, flagged),
+        test_counts=details["test_counts"],
         libraries=bundle.installed_libraries() | {"scikit-learn": fitted_with},
-        reference=bundle.reference_of(splits.train),
+        reference=details["reference"],
     )
     return bundle.save(directory, model, metadata)

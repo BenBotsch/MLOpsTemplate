@@ -116,13 +116,13 @@
   "latency": [
     {
       "batch": 1,
-      "median_ms": 14.88,
-      "p95_ms": 482.99
+      "median_ms": 41.21,
+      "p95_ms": 69.74
     },
     {
       "batch": 1000,
-      "median_ms": 33.96,
-      "p95_ms": 488.34
+      "median_ms": 63.63,
+      "p95_ms": 100.64
     }
   ]
 }

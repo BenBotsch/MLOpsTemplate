@@ -127,11 +127,14 @@ def main(argv: list[str] | None = None) -> None:
         print(prepare(args.data))
     elif args.command in {"train", "export"}:
         from mlops_template import train
-        from mlops_template.data import CSV_NAME, sha256, split
+        from mlops_template.data import CSV_NAME, DatasetError, sha256, split
 
-        # The split stays fixed, so validation scores of different seeds compare.
-        splits = split(_load_dataset(args.data))
         if args.command == "train":
+            try:
+                # The split stays fixed, so validation scores of different seeds compare.
+                splits = split(_load_dataset(args.data))
+            except DatasetError as error:
+                raise SystemExit(str(error)) from error
             digest = sha256(args.data / CSV_NAME)
             outcome = train.run(splits, args.tracking_uri, digest, seed=args.seed)
             RESULTS.mkdir(exist_ok=True)
@@ -147,7 +150,7 @@ def main(argv: list[str] | None = None) -> None:
             (RESULTS / "training.json").write_text(text, encoding="utf-8", newline="\n")
             print(f"test of {outcome.best.name}: {outcome.test.to_dict()}")
         else:
-            print(train.export(args.tracking_uri, splits, args.out))
+            print(train.export(args.tracking_uri, args.out))
     elif args.command == "report":
         from mlops_template import report
 

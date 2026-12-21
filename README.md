@@ -140,6 +140,8 @@ exposes requests, latency, scored records, predicted positives and the last drif
   values are rejected.
 - The split is random. Data with a time order or several rows per person or machine needs a
   different split in `data.py`, otherwise the test metrics are too good.
+- After the data has changed, `mlops report` may score the champion on rows it was trained on.
+  Retrain first, or keep a fixed test set.
 - Scores are not calibrated. Use them to rank and the threshold to decide.
 - The threshold maximises F1. Choose another rule if a miss and a false alarm cost differently.
 - The numbers of the example say nothing about real customers; its data follows an invented rule.

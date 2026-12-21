@@ -15,7 +15,7 @@ The rest of the package reads these names:
 | `ENGINEERED` | Columns that `add_features` adds |
 | `add_features` | Returns a copy of the frame with these columns; must give finite numbers |
 | `SEGMENT` | A categorical input by which the report splits recall, or `None` |
-| `DRIFT_INPUT`, `DRIFT_OFFSET` | A numeric input and the shift that the report demonstrates |
+| `DRIFT_INPUT`, `DRIFT_OFFSET` | A numeric input and a shift large enough for an alert (PSI from 0.25) |
 | `prepare(path)` | Writes the dataset as a CSV with the fields of `Record` and `TARGET` |
 
 `generate` belongs to the example. Only `prepare` and the tests use it.
@@ -40,7 +40,9 @@ same split, and data with a time order is tested on the latest part.
 - `records(rows, seed)` in `tests/conftest.py` must return invented, valid and labelled records.
   With real data, write a small generator there. The label has to depend on the inputs, because
   some tests expect a model that beats guessing.
-- All other tests should pass unchanged. `tests/test_schema.py` checks that the names in `domain.py`
+- The data needs positives in every split, and a shift of `DRIFT_INPUT` by two standard deviations
+  must raise an alert. A numeric input with a few distinct values is a poor choice.
+- With that, all other tests pass unchanged; those on segments are skipped if `SEGMENT` is `None`. `tests/test_schema.py` checks that the names in `domain.py`
   fit together.
 
 ## 4. Rename the package
@@ -53,4 +55,5 @@ variables `MLOPS_*` can stay. Change the badge URLs in the README.
 
 Run `prepare`, `train`, `export` and `report`, commit `results/` and fill in the
 [model card](model_card.md). For a fresh start, delete `mlflow.db`, `mlruns/`, `data/` and `bundle/`
-of the example first.
+of the example and everything in `results/`
+first.

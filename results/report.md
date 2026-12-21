@@ -34,8 +34,8 @@ Test split: 900 rows, 116 positives, threshold 0.817, 1,000 stratified bootstrap
 
 | Batch of `/predict` | Median | p95 |
 | ---: | ---: | ---: |
-| 1 | 14.9 ms | 483.0 ms |
-| 1,000 | 34.0 ms | 488.3 ms |
+| 1 | 41.2 ms | 69.7 ms |
+| 1,000 | 63.6 ms | 100.6 ms |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="figures/test-metrics-dark.svg">

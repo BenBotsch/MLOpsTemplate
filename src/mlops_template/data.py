@@ -70,7 +70,10 @@ def load(path: Path, *, labelled: bool = True) -> pd.DataFrame:
             API would reject or a label other than 0 or 1.
     """
     try:
-        frame = pd.read_csv(path)
+        # Only an empty cell is missing, and categories stay text: "NA" or "1" can be a category.
+        frame = pd.read_csv(
+            path, keep_default_na=False, na_values=[""], dtype=dict.fromkeys(CATEGORIES, str)
+        )
     except (OSError, ValueError) as error:
         raise DatasetError(f"cannot read {path}: {error}") from error
     missing = [c for c in (*INPUTS, *((TARGET,) if labelled else ())) if c not in frame.columns]
@@ -81,11 +84,12 @@ def load(path: Path, *, labelled: bool = True) -> pd.DataFrame:
     records = _validated(path, frame)
     if not labelled:
         return records
-    wrong = ~frame[TARGET].isin([0, 1]).to_numpy()
+    target = pd.to_numeric(frame[TARGET], errors="coerce")
+    wrong = ~target.isin([0, 1]).to_numpy()
     if wrong.any():
         row = int(wrong.argmax()) + 1
         raise DatasetError(f"{path}, data row {row}: {TARGET} must be 0 or 1")
-    return records.assign(**{TARGET: frame[TARGET].to_numpy().astype(int)})
+    return records.assign(**{TARGET: target.to_numpy().astype(int)})
 
 
 def _validated(path: Path, frame: pd.DataFrame) -> pd.DataFrame:
@@ -101,9 +105,21 @@ def _validated(path: Path, frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def split(frame: pd.DataFrame, seed: int = 0) -> Splits:
-    """Split 70/15/15, stratified by the target, so each part has the same share of positives."""
-    train, rest = train_test_split(frame, test_size=0.3, stratify=frame[TARGET], random_state=seed)
-    val, test = train_test_split(rest, test_size=0.5, stratify=rest[TARGET], random_state=seed)
+    """Split 70/15/15, stratified by the target, so each part has the same share of positives.
+
+    Raises:
+        DatasetError: If one class has too few records to appear in every part.
+    """
+    parts = []
+    for size in (0.3, 0.5):
+        try:
+            part, frame = train_test_split(
+                frame, test_size=size, stratify=frame[TARGET], random_state=seed
+            )
+        except ValueError as error:
+            raise DatasetError(f"too few records of one class to split: {error}") from error
+        parts.append(part)
+    train, val, test = *parts, frame
     return Splits(
         train.reset_index(drop=True),
         val.reset_index(drop=True),
