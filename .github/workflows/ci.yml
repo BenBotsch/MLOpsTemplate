@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  schedule:
+    # Weekly, so new advisories show up without a code change.
+    - cron: "17 5 * * 1"
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The same version as the uv stage of the Dockerfile; a test compares the two.
+  UV_VERSION: "0.14.0"
+
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run pytest --cov --cov-report=term
+      - run: uv run figkit check results/figures docs/readme
+
+  audit:
+    # Known vulnerabilities in the locked dependencies, including the training group.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - run: uv export --frozen --all-groups --no-emit-project --no-hashes -o "$RUNNER_TEMP/requirements.txt"
+      - run: uv run --frozen --only-group audit pip-audit -r "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip
+
+  pipeline:
+    # The whole path on the example data: prepare, train, export, report, container, requests.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - run: uv sync --frozen
+      - run: uv run mlops prepare
+      - run: uv run mlops train
+      - run: uv run mlops export
+      - run: uv run mlops report
+      - name: Drift and evaluate on the test split
+        # Exit status 0 on the unchanged split, 3 with a shifted input or with shuffled labels.
+        run: |
+          uv run python - "$RUNNER_TEMP" <<'EOF'
+          import sys
+          from pathlib import Path
+
+          from mlops_template.data import CSV_NAME, load, split
+          from mlops_template.domain import DRIFT_INPUT, DRIFT_OFFSET, EXAMPLE, TARGET
+
+          test = split(load(Path("data") / CSV_NAME)).test
+          out = Path(sys.argv[1])
+          test.to_csv(out / "test.csv", index=False)
+          shifted = test.assign(**{DRIFT_INPUT: test[DRIFT_INPUT] + DRIFT_OFFSET})
+          shifted.to_csv(out / "drift.csv", index=False)
+          shuffled = test.assign(**{TARGET: test[TARGET].sample(frac=1, random_state=0).to_numpy()})
+          shuffled.to_csv(out / "evaluate.csv", index=False)
+          request = f'{{"records": [{EXAMPLE.model_dump_json()}]}}'
+          (out / "request.json").write_text(request, encoding="utf-8")
+          EOF
+          for command in drift evaluate; do
+            uv run mlops "$command" "$RUNNER_TEMP/test.csv"
+            status=0
+            uv run mlops "$command" "$RUNNER_TEMP/$command.csv" || status=$?
+            test "$status" -eq 3
+          done
+      - name: Upload figures and tables
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report
+          path: results/
+      - run: docker build -t mlops .
+      - run: docker run -d --name mlops -p 8000:8000 mlops
+      - name: Wait for the API
+        run: |
+          for _ in $(seq 30); do curl -sf http://127.0.0.1:8000/health && exit 0; sleep 1; done
+          docker logs mlops; exit 1
+      - name: Predict
+        run: |
+          curl -sf http://127.0.0.1:8000/predict -H 'Content-Type: application/json' \
+            -d @"$RUNNER_TEMP/request.json" | tee prediction.json
+          python3 -c "import json; p = json.load(open('prediction.json'))['predictions']; assert len(p) == 1"
+      - name: Metrics
+        run: |
+          curl -sf http://127.0.0.1:8000/metrics | tee metrics.txt
+          grep -q 'mlops_records_scored_total 1.0' metrics.txt
+          docker logs mlops 2>&1 | grep -q '"route": "/predict"'

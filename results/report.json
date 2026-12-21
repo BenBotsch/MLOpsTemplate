@@ -1,0 +1,128 @@
+{
+  "model_version": "1",
+  "threshold": 0.8166,
+  "test_rows": 900,
+  "test_positives": 116,
+  "candidates": {
+    "logistic": 0.601,
+    "logistic + features": 0.7084,
+    "boosting": 0.6246,
+    "boosting + features": 0.6387
+  },
+  "prevalence": 0.1289,
+  "confusion": {
+    "true_negative": 757,
+    "false_positive": 27,
+    "false_negative": 52,
+    "true_positive": 64
+  },
+  "intervals": [
+    {
+      "metric": "pr_auc",
+      "value": 0.684647,
+      "low": 0.605203,
+      "high": 0.767809
+    },
+    {
+      "metric": "roc_auc",
+      "value": 0.90426,
+      "low": 0.872214,
+      "high": 0.931208
+    },
+    {
+      "metric": "precision",
+      "value": 0.703297,
+      "low": 0.615385,
+      "high": 0.790735
+    },
+    {
+      "metric": "recall",
+      "value": 0.551724,
+      "low": 0.456897,
+      "high": 0.637931
+    },
+    {
+      "metric": "f1",
+      "value": 0.618357,
+      "low": 0.536836,
+      "high": 0.692317
+    }
+  ],
+  "segments": [
+    {
+      "segment": "monthly",
+      "detected": 47,
+      "total": 88
+    },
+    {
+      "segment": "yearly",
+      "detected": 15,
+      "total": 23
+    },
+    {
+      "segment": "two_year",
+      "detected": 2,
+      "total": 5
+    }
+  ],
+  "importance": [
+    {
+      "feature": "usage_hours",
+      "mean": 0.4606,
+      "std": 0.0194
+    },
+    {
+      "feature": "contract",
+      "mean": 0.106,
+      "std": 0.0157
+    },
+    {
+      "feature": "support_calls",
+      "mean": 0.0983,
+      "std": 0.0174
+    },
+    {
+      "feature": "monthly_fee",
+      "mean": 0.0962,
+      "std": 0.0141
+    },
+    {
+      "feature": "late_payments",
+      "mean": 0.0757,
+      "std": 0.011
+    },
+    {
+      "feature": "tenure_months",
+      "mean": 0.0292,
+      "std": 0.0146
+    }
+  ],
+  "drift": {
+    "test split": {
+      "usage_hours": 0.0191,
+      "monthly_fee": 0.0103,
+      "tenure_months": 0.0094,
+      "support_calls": 0.0056,
+      "late_payments": 0.0
+    },
+    "monthly_fee +15": {
+      "monthly_fee": 1.5218,
+      "usage_hours": 0.0191,
+      "tenure_months": 0.0094,
+      "support_calls": 0.0056,
+      "late_payments": 0.0
+    }
+  },
+  "latency": [
+    {
+      "batch": 1,
+      "median_ms": 14.88,
+      "p95_ms": 482.99
+    },
+    {
+      "batch": 1000,
+      "median_ms": 33.96,
+      "p95_ms": 488.34
+    }
+  ]
+}

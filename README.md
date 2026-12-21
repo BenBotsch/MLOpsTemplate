@@ -1,0 +1,162 @@
+<div align="center">
+
+# MLOps Template
+
+**Describe one prediction problem in one module and get the whole lifecycle around it.**
+
+[![CI](https://github.com/BenBotsch/MLOpsTemplate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BenBotsch/MLOpsTemplate/actions/workflows/ci.yml)
+![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+![mypy: strict](https://img.shields.io/badge/mypy-strict-blue)
+
+[Features](#features) · [How it works](#how-it-works) · [Quick start](#quick-start) ·
+[Make it yours](#make-it-yours) · [Limits](#limits) · [Example report](results/report.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.svg">
+  <img src="docs/readme/banner.svg" alt="Five steps: describe the problem in one module, train with tracked runs and one champion, export one bundle with its hash, serve it through a strict API with Prometheus metrics, watch input drift and real outcomes.">
+</picture>
+
+</div>
+
+A template for binary classifiers on tabular data. Training, model registry, serving container,
+drift check and report are ready to use; the prediction problem itself lives in
+[`domain.py`](src/mlops_template/domain.py). The included example predicts which customers cancel a
+subscription. Its data is generated, so everything runs without a download.
+
+[PredictiveMaintenanceMLOps](https://github.com/BenBotsch/PredictiveMaintenanceMLOps) is the
+project this template was taken from, a full case study on a public dataset.
+
+## Features
+
+| Part | What you get |
+| --- | --- |
+| Data | One schema validates the training data, the API requests and later batches |
+| Training | Four candidates as MLflow runs, with the hash of the data they saw |
+| Promotion | A new model becomes champion only if it is at least as good on the current validation data |
+| Bundle | Model, threshold, test metrics and drift reference; no pickle, checked by SHA-256 |
+| API | FastAPI with strict validation, optional API key, Prometheus metrics and JSON logs |
+| Monitoring | Drift per input and a comparison with labelled outcomes, both with their own exit status |
+| Report | Metrics with intervals, tables and figures for light and dark pages |
+| Quality | Strict types, tests on invented data, locked dependencies and a full pipeline run in CI |
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[domain.py] --> B[mlops prepare]
+    B --> C[mlops train]
+    C --> D[(MLflow registry)]
+    D -->|champion| E[mlops export]
+    E --> F[bundle/]
+    F --> G[mlops serve / Docker]
+    F --> H[mlops report]
+    F --> I[mlops drift / evaluate]
+```
+
+Training and serving share exactly one artefact, the bundle. The serving image contains neither
+MLflow nor the training data, so a broken tracking server cannot take the API down.
+
+## Quick start
+
+Needs [uv](https://docs.astral.sh/uv/) and, for the container, Docker.
+
+```sh
+uv sync
+uv run mlops prepare        # writes data/dataset.csv
+uv run mlops train          # MLflow tracking and registry in mlflow.db
+uv run mlops export         # writes bundle/
+uv run mlops report         # writes results/
+uv run mlops serve          # http://127.0.0.1:8000/docs
+```
+
+```sh
+curl -s http://127.0.0.1:8000/predict -H 'Content-Type: application/json' \
+  -d '{"records": [{"contract": "monthly", "tenure_months": 3, "monthly_fee": 60,
+       "usage_hours": 2, "support_calls": 4, "late_payments": 1}]}'
+```
+
+The answer has a `probability` and a yes/no `positive` for each record, with the model version and
+the threshold. The container serves the same bundle:
+
+```sh
+docker build -t mlops .
+docker run --rm -p 8000:8000 -e MLOPS_API_KEY=change-me mlops
+```
+
+## Make it yours
+
+1. Create a repository with **Use this template**.
+2. Replace `domain.py`: the record, the target, the engineered features and where the data comes
+   from.
+3. Replace `tests/test_domain.py` and, for real data, the generator in `tests/conftest.py`.
+4. Run the pipeline and fill in the [model card](docs/model_card.md).
+
+[Adapting the template](docs/adapting.md) explains every name in `domain.py`, how to pin a download
+and how to rename the package.
+
+## What the report shows
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="results/figures/pr-curves-dark.svg">
+  <img src="results/figures/pr-curves.svg" alt="Precision-recall curves of the four candidates on the validation data of the example; the one with the highest PR-AUC is registered.">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="results/figures/drift-dark.svg">
+  <img src="results/figures/drift.svg" alt="Population stability index per input: every input of the test split is below the warning level, the shifted monthly fee is in the alert zone.">
+</picture>
+
+All tables and figures of the example are in [results/report.md](results/report.md). They come from
+the exported bundle, so they describe exactly what is served.
+
+## Watching a model
+
+`mlops drift <csv>` compares at least 500 records with the training data. `mlops evaluate <csv>`
+needs the target column too and compares precision and recall with the test metrics.
+
+| Exit status | Meaning |
+| ---: | --- |
+| 0 | nothing found |
+| 1 | the command failed, for example on an invalid file |
+| 2 | wrong usage |
+| 3 | an input raises a drift alert, or precision or recall is worse than uncertainty explains |
+
+A scheduled job can react to status 3. The same drift check is available at `/drift`, and `/metrics`
+exposes requests, latency, scored records, predicted positives and the last drift values.
+
+## Operating the API
+
+- `MLOPS_API_KEY`: if set, `/predict`, `/drift`, `/metadata` and `/metrics` need the key in the
+  `X-API-Key` header. `/health` and `/ready` never do. TLS and rate limiting belong to a reverse
+  proxy.
+- `MLOPS_LOG_LEVEL`: log level, `INFO` by default. Records and predictions are never logged.
+- `/predict` takes up to 1,000 records, `/drift` up to 10,000, and a request body up to 2 MiB.
+
+## Limits
+
+- Binary classification on tabular data only. Inputs are numbers or fixed categories; missing
+  values are rejected.
+- The split is random. Data with a time order or several rows per person or machine needs a
+  different split in `data.py`, otherwise the test metrics are too good.
+- Scores are not calibrated. Use them to rank and the threshold to decide.
+- The threshold maximises F1. Choose another rule if a miss and a false alarm cost differently.
+- The numbers of the example say nothing about real customers; its data follows an invented rule.
+
+## Layout
+
+```text
+src/mlops_template/domain.py   the prediction problem, the only module to replace
+src/mlops_template/            data, model, train, bundle, drift, outcomes, api, report, figures, cli
+tests/                         tests on invented data, including the path from data to report
+results/                       report, tables and figures of the example
+docs/                          adapting the template, model card, README banner
+```
+
+Working rules for people and coding agents are in [AGENTS.md](AGENTS.md), changes in
+[CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE).

@@ -1,0 +1,48 @@
+{
+  "validation": {
+    "logistic": {
+      "pr_auc": 0.601,
+      "roc_auc": 0.8801,
+      "precision": 0.5,
+      "recall": 0.6552,
+      "f1": 0.5672,
+      "threshold": 0.6973
+    },
+    "logistic + features": {
+      "pr_auc": 0.7084,
+      "roc_auc": 0.9106,
+      "precision": 0.7129,
+      "recall": 0.6207,
+      "f1": 0.6636,
+      "threshold": 0.8166
+    },
+    "boosting": {
+      "pr_auc": 0.6246,
+      "roc_auc": 0.8763,
+      "precision": 0.5496,
+      "recall": 0.6207,
+      "f1": 0.583,
+      "threshold": 0.285
+    },
+    "boosting + features": {
+      "pr_auc": 0.6387,
+      "roc_auc": 0.8795,
+      "precision": 0.5429,
+      "recall": 0.6552,
+      "f1": 0.5937,
+      "threshold": 0.2089
+    }
+  },
+  "registered": {
+    "candidate": "logistic + features",
+    "version": "1"
+  },
+  "test": {
+    "pr_auc": 0.6846,
+    "roc_auc": 0.9043,
+    "precision": 0.7033,
+    "recall": 0.5517,
+    "f1": 0.6184,
+    "threshold": 0.8166
+  }
+}
