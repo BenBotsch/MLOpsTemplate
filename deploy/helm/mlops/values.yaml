@@ -1,0 +1,26 @@
+image:
+  repository: mlops
+  # Empty means the appVersion of the chart.
+  tag: ""
+  # The image is built locally or loaded from the offline bundle, never pulled by default.
+  pullPolicy: IfNotPresent
+
+replicas: 2
+
+# Name of an existing Secret with the key "api-key". Empty leaves the API open.
+apiKeySecret: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 512Mi
+
+prometheus:
+  enabled: true
+  image: prom/prometheus:v3.17.0
+  # Share of 5xx answers over five minutes that raises an alert.
+  errorRatio: 0.05
+  # The alert level of mlops.drift; a test compares the two.
+  driftPsi: 0.25

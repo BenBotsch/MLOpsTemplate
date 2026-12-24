@@ -3,6 +3,7 @@ import logging
 import shutil
 from pathlib import Path
 
+import mlflow.artifacts
 import mlflow.models
 import pytest
 import sklearn
@@ -81,6 +82,15 @@ def test_the_champion_is_compared_on_the_new_validation_split(
     assert (outcome.version, outcome.promoted) == ("2", True)
     run = client.get_run(outcome.best.run_id)
     assert run.data.params["data_sha256"] == "1" * 64
+
+
+def test_a_logged_model_pins_its_requirements(splits: Splits, tracking: str) -> None:
+    outcome = train.run(splits, tracking, SHA, log=lambda _: None)
+
+    model = mlflow.artifacts.download_artifacts(f"models:/{train.MODEL_NAME}/{outcome.version}")
+    pinned = Path(model, "requirements.txt").read_text(encoding="utf-8").split()
+    assert f"scikit-learn=={sklearn.__version__}" in pinned
+    assert {line.split("==")[0] for line in pinned} >= set(train.REQUIREMENTS)
 
 
 def test_bundle_keeps_threshold_and_test_metrics(served: bundle.Bundle) -> None:

@@ -115,3 +115,31 @@ jobs:
           curl -sf http://127.0.0.1:8000/metrics | tee metrics.txt
           grep -q 'mlops_records_scored_total 1.0' metrics.txt
           docker logs mlops 2>&1 | grep -q '"route": "/predict"'
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+      - name: Validate the deployment files
+        run: |
+          helm lint deploy/helm/mlops
+          terraform -chdir=deploy/terraform fmt -check
+          terraform -chdir=deploy/terraform init -backend=false
+          terraform -chdir=deploy/terraform validate
+      - name: Install into a kind cluster
+        run: |
+          docker rm -f mlops
+          kind create cluster --name mlops --wait 120s
+          kind load docker-image mlops:latest --name mlops
+          helm install mlops deploy/helm/mlops --set image.tag=latest --wait --timeout 5m
+      - name: Predict and scrape in the cluster
+        run: |
+          kubectl port-forward svc/mlops-api 18000:8000 &
+          kubectl port-forward svc/mlops-prometheus 19090:9090 &
+          sleep 5
+          curl -sf http://127.0.0.1:18000/predict -H 'Content-Type: application/json' \
+            -d @"$RUNNER_TEMP/request.json"
+          for _ in $(seq 30); do
+            curl -sf http://127.0.0.1:19090/api/v1/targets >targets.json
+            test "$(grep -o '"health":"up"' targets.json | wc -l)" -eq 2 && exit 0
+            sleep 2
+          done
+          kubectl get pods; exit 1

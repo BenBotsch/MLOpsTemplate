@@ -49,7 +49,8 @@ same split, and data with a time order is tested on the latest part.
 
 Replace `mlops_template` and `mlops-template` in `src/`, `tests/`, `pyproject.toml` and the workflow,
 rename the directory and run `uv lock`. The command `mlops`, the metric prefix `mlops_` and the
-variables `MLOPS_*` can stay. Change the badge URLs in the README.
+variables `MLOPS_*` can stay, and so can the names in `deploy/`; `tests/test_deploy.py` imports the
+package, so it is renamed with the other tests. Change the badge URLs in the README.
 
 ## 5. Publish the results
 
