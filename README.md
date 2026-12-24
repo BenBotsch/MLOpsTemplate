@@ -134,6 +134,37 @@ exposes requests, latency, scored records, predicted positives and the last drif
 - `MLOPS_LOG_LEVEL`: log level, `INFO` by default. Records and predictions are never logged.
 - `/predict` takes up to 1,000 records, `/drift` up to 10,000, and a request body up to 2 MiB.
 
+## Kubernetes
+
+`deploy/` installs the API on Kubernetes. Nothing here changes the serving image.
+
+- `deploy/helm/mlops/` is a Helm chart: two API replicas, probes on `/health` and `/ready`, a
+  non-root user with a read-only root file system, and the API key from an existing Secret
+  (`--set apiKeySecret=<name>`, key `api-key`).
+- With `prometheus.enabled` (the default) the chart also runs a Prometheus of a pinned version. It
+  finds every API pod through a headless service, because each pod counts only its own requests.
+  Alerts fire when fewer pods are up than the chart asks for, when more than 5 % of requests end in
+  a 5xx, and when the `mlops_drift_psi` of an input passes the alert level of `mlops drift`. The
+  gauge changes only when a pod answers `/drift` again or restarts, so this alert can outlast the
+  drift it reports. Prometheus keeps its data in the pod, so a restart loses it.
+- `deploy/terraform/` creates the namespace and the Helm release in a cluster that already exists.
+  `kube_context` has no default, so nothing is installed into the wrong cluster by accident. For an
+  API key, create the namespace first (`terraform apply -target=kubernetes_namespace_v1.mlops`),
+  then the Secret in it, then apply the rest with `api_key_secret`.
+- `deploy/offline/pack.sh <dir>` writes the images, the chart, an installer and checksums into one
+  directory. `install.sh <kind cluster>` in that directory checks the sums and installs without
+  network access. The installer needs Helm 4.
+
+```bash
+uv run mlops export && docker build -t mlops:0.1.0 .
+kind create cluster --name mlops && kind load docker-image mlops:0.1.0 --name mlops
+helm install mlops deploy/helm/mlops --wait
+kubectl port-forward svc/mlops-api 8000:8000
+```
+
+CI installs the chart into a kind cluster, sends a request and waits until Prometheus reports a
+scraped target of each of the two pods as up.
+
 ## Limits
 
 - Binary classification on tabular data only. Inputs are numbers or fixed categories; missing
@@ -153,6 +184,7 @@ src/mlops_template/domain.py   the prediction problem, the only module to replac
 src/mlops_template/            data, model, train, bundle, drift, outcomes, api, report, figures, cli
 tests/                         tests on invented data, including the path from data to report
 results/                       report, tables and figures of the example
+deploy/                        Helm chart with Prometheus, Terraform, offline bundle
 docs/                          adapting the template, model card, README banner
 ```
 
