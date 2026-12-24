@@ -48,7 +48,10 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
       - run: uv export --frozen --all-groups --no-emit-project --no-hashes -o "$RUNNER_TEMP/requirements.txt"
-      - run: uv run --frozen --only-group audit pip-audit -r "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip
+      # CVE-2026-137940 (pillow <= 13.0.0, ImageMath can crash the process) has no fixed release yet.
+      # pillow only comes with the train and report groups, not with the serving image.
+      # Remove the exception as soon as a fixed pillow is out.
+      - run: uv run --frozen --only-group audit pip-audit -r "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip --ignore-vuln CVE-2026-137940
 
   pipeline:
     # The whole path on the example data: prepare, train, export, report, container, requests.
