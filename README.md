@@ -27,6 +27,7 @@ subscription. Its data is generated, so everything runs without a download.
 
 [PredictiveMaintenanceMLOps](https://github.com/BenBotsch/PredictiveMaintenanceMLOps) is the
 project this template was taken from, a full case study on a public dataset.
+More of my projects are on [my portfolio](https://portfolio.bennybotsch.workers.dev/en/).
 
 ## Features
 
