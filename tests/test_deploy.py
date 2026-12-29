@@ -43,3 +43,21 @@ def test_chart_runs_as_the_user_of_the_image() -> None:
 
     assert uid is not None
     assert f"runAsUser: {uid.group(1)}" in api
+
+
+def test_error_ratio_alert_leaves_out_probes_and_scrapes() -> None:
+    """Their steady 200s would hide a failing /predict at low traffic."""
+    api = (CHART / "templates" / "api.yaml").read_text()
+    rules = (CHART / "templates" / "prometheus.yaml").read_text()
+    operational = {*re.findall(r"^ +path: (/\S+)$", api, re.MULTILINE), "/metrics"}
+    alert = rules.split("- alert: MlopsErrorRatio")[1].split("- alert:")[0]
+
+    selectors = re.findall(r"mlops_requests_total(\{[^}]*\})?", alert)
+
+    assert operational == {"/health", "/ready", "/metrics"}
+    assert len(selectors) == 2
+    assert ['status=~"5.."' in selector for selector in selectors] == [True, False]
+    for selector in selectors:
+        excluded = re.search(r'route!~"([^"]+)"', selector)
+        assert excluded is not None
+        assert set(excluded.group(1).split("|")) == operational

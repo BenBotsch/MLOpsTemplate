@@ -30,9 +30,11 @@ data:
             expr: (sum(up{job="mlops"} == 1) or vector(0)) < {{ .Values.replicas }}
             for: 2m
           - alert: MlopsErrorRatio
+            # Without probes and scrapes: their steady 200s would hide a failing /predict. A pod
+            # that stays not ready leaves the headless service, so MlopsDown reports it.
             expr: >-
-              sum(rate(mlops_requests_total{status=~"5.."}[5m]))
-              / sum(rate(mlops_requests_total[5m])) > {{ .Values.prometheus.errorRatio }}
+              sum(rate(mlops_requests_total{status=~"5..", route!~"/health|/ready|/metrics"}[5m]))
+              / sum(rate(mlops_requests_total{route!~"/health|/ready|/metrics"}[5m])) > {{ .Values.prometheus.errorRatio }}
             for: 5m
           - alert: MlopsInputDrift
             # The gauge keeps the value of the last /drift call on each pod until it restarts.
@@ -53,7 +55,7 @@ spec:
     metadata:
       labels: *labels
       annotations:
-        # A changed configuration restarts the pod.
+        # Changed values restart the pod; a change to the text above needs a new chart version.
         checksum/config: {{ list .Values.prometheus .Values.apiKeySecret .Values.replicas .Chart.Version | toYaml | sha256sum }}
     spec:
       automountServiceAccountToken: false

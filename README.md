@@ -145,9 +145,10 @@ exposes requests, latency, scored records, predicted positives and the last drif
 - With `prometheus.enabled` (the default) the chart also runs a Prometheus of a pinned version. It
   finds every API pod through a headless service, because each pod counts only its own requests.
   Alerts fire when fewer pods are up than the chart asks for, when more than 5 % of requests end in
-  a 5xx, and when the `mlops_drift_psi` of an input passes the alert level of `mlops drift`. The
-  gauge changes only when a pod answers `/drift` again or restarts, so this alert can outlast the
-  drift it reports. Prometheus keeps its data in the pod, so a restart loses it.
+  a 5xx (probes and scrapes do not count), and when the `mlops_drift_psi` of an input passes the
+  alert level of `mlops drift`. The gauge changes only when a pod answers `/drift` again or
+  restarts, so this alert can outlast the drift it reports. Prometheus keeps its data in the pod, so
+  a restart loses it.
 - `deploy/terraform/` creates the namespace and the Helm release in a cluster that already exists.
   `kube_context` has no default, so nothing is installed into the wrong cluster by accident. For an
   API key, create the namespace first (`terraform apply -target=kubernetes_namespace_v1.mlops`),
@@ -157,14 +158,15 @@ exposes requests, latency, scored records, predicted positives and the last drif
   network access. The installer needs Helm 4.
 
 ```bash
-uv run mlops export && docker build -t mlops:0.1.0 .
-kind create cluster --name mlops && kind load docker-image mlops:0.1.0 --name mlops
+uv run mlops export && docker build -t mlops:0.2.0 .
+kind create cluster --name mlops && kind load docker-image mlops:0.2.0 --name mlops
 helm install mlops deploy/helm/mlops --wait
 kubectl port-forward svc/mlops-api 8000:8000
 ```
 
-CI installs the chart into a kind cluster, sends a request and waits until Prometheus reports a
-scraped target of each of the two pods as up.
+CI packs the offline bundle, installs it into a kind cluster and checks that no image is pulled. It
+sends a request, waits until Prometheus scrapes both pods and tests the alert rules with
+`tests/alerts.yml`. Then it switches on the API key and repeats the check with `tests/smoke.sh`.
 
 ## Limits
 

@@ -118,28 +118,41 @@ jobs:
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_wrapper: false
+      # install.sh needs Helm 4, the runner image brings Helm 3.
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
       - name: Validate the deployment files
         run: |
           helm lint deploy/helm/mlops
           terraform -chdir=deploy/terraform fmt -check
           terraform -chdir=deploy/terraform init -backend=false
           terraform -chdir=deploy/terraform validate
-      - name: Install into a kind cluster
+      - name: Install the offline bundle into a kind cluster
         run: |
           docker rm -f mlops
           kind create cluster --name mlops --wait 120s
-          kind load docker-image mlops:latest --name mlops
-          helm install mlops deploy/helm/mlops --set image.tag=latest --wait --timeout 5m
+          deploy/offline/pack.sh "$RUNNER_TEMP/offline"
+          "$RUNNER_TEMP/offline/install.sh" mlops
+          kubectl config set-context --current --namespace mlops
+          # A pull would mean that the bundle lacks an image.
+          pulls=$(kubectl get events --field-selector reason=Pulling -o name)
+          test -z "$pulls"
       - name: Predict and scrape in the cluster
+        run: tests/smoke.sh "$RUNNER_TEMP/request.json"
+      - name: Test the alert rules
         run: |
-          kubectl port-forward svc/mlops-api 18000:8000 &
-          kubectl port-forward svc/mlops-prometheus 19090:9090 &
-          sleep 5
-          curl -sf http://127.0.0.1:18000/predict -H 'Content-Type: application/json' \
-            -d @"$RUNNER_TEMP/request.json"
-          for _ in $(seq 30); do
-            curl -sf http://127.0.0.1:19090/api/v1/targets >targets.json
-            test "$(grep -o '"health":"up"' targets.json | wc -l)" -eq 2 && exit 0
-            sleep 2
-          done
-          kubectl get pods; exit 1
+          mkdir "$RUNNER_TEMP/rules"
+          cp tests/alerts.yml "$RUNNER_TEMP/rules/"
+          kubectl get configmap mlops-prometheus -o jsonpath='{.data.rules\.yml}' \
+            >"$RUNNER_TEMP/rules/rules.yml"
+          image=$(kubectl get deployment mlops-prometheus \
+            -o jsonpath='{.spec.template.spec.containers[0].image}')
+          docker run --rm --entrypoint promtool -v "$RUNNER_TEMP/rules:/rules:ro" "$image" \
+            test rules /rules/alerts.yml
+      - name: Switch on the API key in the cluster
+        run: |
+          key=$(openssl rand -hex 16)
+          kubectl create secret generic mlops-api-key --from-literal=api-key="$key"
+          helm upgrade mlops deploy/helm/mlops --set apiKeySecret=mlops-api-key --wait --timeout 5m
+          tests/smoke.sh "$RUNNER_TEMP/request.json" "$key"
