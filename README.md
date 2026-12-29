@@ -145,9 +145,10 @@ exposes requests, latency, scored records, predicted positives and the last drif
 - With `prometheus.enabled` (the default) the chart also runs a Prometheus of a pinned version. It
   finds every API pod through a headless service, because each pod counts only its own requests.
   Alerts fire when fewer pods are up than the chart asks for, when more than 5 % of requests end in
-  a 5xx, and when the `mlops_drift_psi` of an input passes the alert level of `mlops drift`. The
-  gauge changes only when a pod answers `/drift` again or restarts, so this alert can outlast the
-  drift it reports. Prometheus keeps its data in the pod, so a restart loses it.
+  a 5xx (probes and scrapes do not count), and when the `mlops_drift_psi` of an input passes the
+  alert level of `mlops drift`. The gauge changes only when a pod answers `/drift` again or
+  restarts, so this alert can outlast the drift it reports. Prometheus keeps its data in the pod, so
+  a restart loses it.
 - `deploy/terraform/` creates the namespace and the Helm release in a cluster that already exists.
   `kube_context` has no default, so nothing is installed into the wrong cluster by accident. For an
   API key, create the namespace first (`terraform apply -target=kubernetes_namespace_v1.mlops`),
