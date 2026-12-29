@@ -158,8 +158,8 @@ exposes requests, latency, scored records, predicted positives and the last drif
   network access. The installer needs Helm 4.
 
 ```bash
-uv run mlops export && docker build -t mlops:0.1.0 .
-kind create cluster --name mlops && kind load docker-image mlops:0.1.0 --name mlops
+uv run mlops export && docker build -t mlops:0.2.0 .
+kind create cluster --name mlops && kind load docker-image mlops:0.2.0 --name mlops
 helm install mlops deploy/helm/mlops --wait
 kubectl port-forward svc/mlops-api 8000:8000
 ```
