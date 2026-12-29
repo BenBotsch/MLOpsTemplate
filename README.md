@@ -164,8 +164,9 @@ helm install mlops deploy/helm/mlops --wait
 kubectl port-forward svc/mlops-api 8000:8000
 ```
 
-CI installs the chart into a kind cluster, sends a request and waits until Prometheus reports a
-scraped target of each of the two pods as up.
+CI packs the offline bundle, installs it into a kind cluster and checks that no image is pulled. It
+sends a request, waits until Prometheus scrapes both pods and tests the alert rules with
+`tests/alerts.yml`. Then it switches on the API key and repeats the check with `tests/smoke.sh`.
 
 ## Limits
 

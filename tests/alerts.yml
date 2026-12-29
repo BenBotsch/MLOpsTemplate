@@ -1,0 +1,74 @@
+# promtool unit tests for the alert rules of the chart. CI copies the installed rules next to this
+# file as rules.yml and runs `promtool test rules`.
+rule_files: [rules.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: A failing /predict alerts at one request a minute, despite probes and scrapes
+    interval: 1m
+    input_series:
+      - series: mlops_requests_total{method="GET",route="/health",status="200"}
+        values: 0+12x30
+      - series: mlops_requests_total{method="GET",route="/ready",status="200"}
+        values: 0+12x30
+      - series: mlops_requests_total{method="GET",route="/metrics",status="200"}
+        values: 0+8x30
+      - series: mlops_requests_total{method="POST",route="/predict",status="500"}
+        values: 0+1x30
+    alert_rule_test:
+      # Over the level since minute 1, but not yet for five minutes.
+      - eval_time: 5m
+        alertname: MlopsErrorRatio
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: MlopsErrorRatio
+        exp_alerts: [{}]
+
+  - name: Two percent errors stay below the level
+    interval: 1m
+    input_series:
+      - series: mlops_requests_total{method="POST",route="/predict",status="200"}
+        values: 0+49x30
+      - series: mlops_requests_total{method="POST",route="/predict",status="500"}
+        values: 0+1x30
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: MlopsErrorRatio
+        exp_alerts: []
+
+  - name: One of two pods is gone from minute 5
+    interval: 1m
+    input_series:
+      - series: up{job="mlops",instance="a"}
+        values: 1x20
+      - series: up{job="mlops",instance="b"}
+        values: 1x4 0x15
+    alert_rule_test:
+      # Down, but not yet for two minutes.
+      - eval_time: 6m
+        alertname: MlopsDown
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: MlopsDown
+        exp_alerts: [{}]
+
+  - name: No pod is known at all
+    interval: 1m
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: MlopsDown
+        exp_alerts: [{}]
+
+  - name: Only the drifted input alerts
+    interval: 1m
+    input_series:
+      - series: mlops_drift_psi{feature="shifted",instance="a"}
+        values: 0.3x5
+      - series: mlops_drift_psi{feature="stable",instance="a"}
+        values: 0.2x5
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: MlopsInputDrift
+        exp_alerts:
+          - exp_labels:
+              feature: shifted

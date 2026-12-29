@@ -8,7 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the
 ### Added
 
 - Kubernetes deployment in `deploy/`, taken from PredictiveMaintenanceMLOps: Helm chart with
-  Prometheus and alerts, Terraform and an offline bundle. CI installs the chart into a kind cluster.
+  Prometheus and alerts, Terraform and an offline bundle. CI installs the bundle into a
+  kind cluster, with and without an API key, and tests the alert rules.
 
 ## [0.1.0] - 2026-12-24
 
