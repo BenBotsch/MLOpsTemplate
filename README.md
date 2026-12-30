@@ -5,13 +5,16 @@
 **Describe one prediction problem in one module and get the whole lifecycle around it.**
 
 [![CI](https://github.com/BenBotsch/MLOpsTemplate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BenBotsch/MLOpsTemplate/actions/workflows/ci.yml)
-![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
+[![Release](https://img.shields.io/github/v/tag/BenBotsch/MLOpsTemplate?label=release&sort=semver)](https://github.com/BenBotsch/MLOpsTemplate/releases)
+![Python 3.12](https://img.shields.io/badge/Python-3.12-3776ab?logo=python&logoColor=white)
+![scikit-learn models](https://img.shields.io/badge/scikit--learn-models-f7931e?logo=scikitlearn&logoColor=white)
+![MLflow registry](https://img.shields.io/badge/MLflow-registry-0194e2?logo=mlflow&logoColor=white)
+![FastAPI API](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white)
+![Docker image](https://img.shields.io/badge/Docker-image-2496ed?logo=docker&logoColor=white)
+![Prometheus metrics](https://img.shields.io/badge/Prometheus-metrics-e6522c?logo=prometheus&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
-![mypy: strict](https://img.shields.io/badge/mypy-strict-blue)
 
-[Features](#features) · [How it works](#how-it-works) · [Quick start](#quick-start) ·
-[Make it yours](#make-it-yours) · [Limits](#limits) · [Example report](results/report.md)
+[Example report](results/report.md) · [Adapting the template](docs/adapting.md) · [Changelog](CHANGELOG.md) · [Portfolio](https://portfolio.bennybotsch.workers.dev/en/)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.svg">
@@ -29,7 +32,24 @@ subscription. Its data is generated, so everything runs without a download.
 project this template was taken from, a full case study on a public dataset.
 More of my projects are on [my portfolio](https://portfolio.bennybotsch.workers.dev/en/).
 
-## Features
+## Contents
+
+- [Overview](#overview)
+- [How it works](#how-it-works)
+- [Installation](#installation)
+- [Usage](#usage)
+  - [Run the pipeline](#run-the-pipeline) · [Ask the API](#ask-the-api) ·
+    [Make it yours](#make-it-yours)
+- [Results](#results)
+- [Operation](#operation)
+  - [Watching a model](#watching-a-model) · [Operating the API](#operating-the-api) ·
+    [Kubernetes](#kubernetes)
+- [Limits](#limits)
+- [Project layout](#project-layout)
+- [Development](#development)
+- [License](#license)
+
+## Overview
 
 | Part | What you get |
 | --- | --- |
@@ -59,18 +79,32 @@ flowchart LR
 Training and serving share exactly one artefact, the bundle. The serving image contains neither
 MLflow nor the training data, so a broken tracking server cannot take the API down.
 
-## Quick start
+## Installation
 
-Needs [uv](https://docs.astral.sh/uv/) and, for the container, Docker.
+You need Git, [uv](https://docs.astral.sh/uv/) and, for the container, Docker.
 
 ```sh
+git clone https://github.com/BenBotsch/MLOpsTemplate.git
+cd MLOpsTemplate
 uv sync
+```
+
+For a project of your own, create the repository with **Use this template** on GitHub and clone
+that one.
+
+## Usage
+
+### Run the pipeline
+
+```sh
 uv run mlops prepare        # writes data/dataset.csv
 uv run mlops train          # MLflow tracking and registry in mlflow.db
 uv run mlops export         # writes bundle/
 uv run mlops report         # writes results/
 uv run mlops serve          # http://127.0.0.1:8000/docs
 ```
+
+### Ask the API
 
 ```sh
 curl -s http://127.0.0.1:8000/predict -H 'Content-Type: application/json' \
@@ -86,7 +120,7 @@ docker build -t mlops .
 docker run --rm -p 8000:8000 -e MLOPS_API_KEY=change-me mlops
 ```
 
-## Make it yours
+### Make it yours
 
 1. Create a repository with **Use this template**.
 2. Replace `domain.py`: the record, the target, the engineered features and where the data comes
@@ -97,7 +131,7 @@ docker run --rm -p 8000:8000 -e MLOPS_API_KEY=change-me mlops
 [Adapting the template](docs/adapting.md) explains every name in `domain.py`, how to pin a download
 and how to rename the package.
 
-## What the report shows
+## Results
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="results/figures/pr-curves-dark.svg">
@@ -112,7 +146,9 @@ and how to rename the package.
 All tables and figures of the example are in [results/report.md](results/report.md). They come from
 the exported bundle, so they describe exactly what is served.
 
-## Watching a model
+## Operation
+
+### Watching a model
 
 `mlops drift <csv>` compares at least 500 records with the training data. `mlops evaluate <csv>`
 needs the target column too and compares precision and recall with the test metrics.
@@ -127,7 +163,7 @@ needs the target column too and compares precision and recall with the test metr
 A scheduled job can react to status 3. The same drift check is available at `/drift`, and `/metrics`
 exposes requests, latency, scored records, predicted positives and the last drift values.
 
-## Operating the API
+### Operating the API
 
 - `MLOPS_API_KEY`: if set, `/predict`, `/drift`, `/metadata` and `/metrics` need the key in the
   `X-API-Key` header. `/health` and `/ready` never do. TLS and rate limiting belong to a reverse
@@ -135,7 +171,7 @@ exposes requests, latency, scored records, predicted positives and the last drif
 - `MLOPS_LOG_LEVEL`: log level, `INFO` by default. Records and predictions are never logged.
 - `/predict` takes up to 1,000 records, `/drift` up to 10,000, and a request body up to 2 MiB.
 
-## Kubernetes
+### Kubernetes
 
 `deploy/` installs the API on Kubernetes. Nothing here changes the serving image.
 
@@ -180,7 +216,7 @@ sends a request, waits until Prometheus scrapes both pods and tests the alert ru
 - The threshold maximises F1. Choose another rule if a miss and a false alarm cost differently.
 - The numbers of the example say nothing about real customers; its data follows an invented rule.
 
-## Layout
+## Project layout
 
 ```text
 src/mlops_template/domain.py   the prediction problem, the only module to replace
@@ -189,6 +225,13 @@ tests/                         tests on invented data, including the path from d
 results/                       report, tables and figures of the example
 deploy/                        Helm chart with Prometheus, Terraform, offline bundle
 docs/                          adapting the template, model card, README banner
+```
+
+## Development
+
+```sh
+uv run pytest
+uv run ruff check . && uv run ruff format --check . && uv run mypy
 ```
 
 Working rules for people and coding agents are in [AGENTS.md](AGENTS.md), changes in
